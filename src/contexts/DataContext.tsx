@@ -197,6 +197,36 @@ const DataContext = createContext<DataContextType | null>(null)
 const pad = (value: number) =>
   String(value).padStart(3, '0')
 
+/**
+ * Builds the next sequential business ID (e.g. XP-EXP-007) from the
+ * highest number that actually exists in the database, instead of
+ * "row count + 1" which collides after deletes or when rows are hidden.
+ */
+const nextSequentialId = async (
+  table: string,
+  column: string,
+  prefix: string
+): Promise<string> => {
+  const { data, error } = await supabase
+    .from(table)
+    .select(column)
+    .like(column, `${prefix}-%`)
+
+  if (error) {
+    throw new Error(
+      `Generating ${table} ID failed: ${error.message}`
+    )
+  }
+
+  let max = 0
+  for (const row of (data ?? []) as unknown as Record<string, string>[]) {
+    const match = String(row[column] ?? '').match(/(\d+)$/)
+    if (match) max = Math.max(max, Number(match[1]))
+  }
+
+  return `${prefix}-${pad(max + 1)}`
+}
+
 const createUUID = () =>
   crypto.randomUUID()
 
@@ -517,9 +547,7 @@ const mapSalary = (
   id: row.id,
   employee_id:
     row.employee_id,
-  month: typeof row.month === 'string'
-  ? row.month.slice(0, 7)
-  : row.month,
+  month: row.month,
   base_amount: Number(
     row.base_amount ?? 0
   ),
@@ -1429,10 +1457,7 @@ export function DataProvider({
           | 'updated_at'
         >
       ) => {
-        const clientId =
-          `XP-CLT-${pad(
-            clients.length + 1
-          )}`
+        const clientId = await nextSequentialId('clients', 'client_id', 'XP-CLT')
 
         const {
           data,
@@ -1762,10 +1787,7 @@ export function DataProvider({
           | 'updated_at'
         >
       ) => {
-        const projectId =
-          `XP-PRJ-${pad(
-            projects.length + 1
-          )}`
+        const projectId = await nextSequentialId('projects', 'project_id', 'XP-PRJ')
 
         const {
           data,
@@ -2683,10 +2705,7 @@ export function DataProvider({
           'id' | 'payment_id' | 'created_at'
         >
       ) => {
-        const paymentId =
-          `XP-PAY-${pad(
-            payments.length + 1
-          )}`
+        const paymentId = await nextSequentialId('payments', 'payment_id', 'XP-PAY')
 
         const {
           data,
@@ -2768,41 +2787,43 @@ export function DataProvider({
           'id' | 'expense_id' | 'created_at'
         >
       ) => {
-        const expenseId =
-          `XP-EXP-${pad(
-            expenses.length + 1
-          )}`
+        const insertExpense = (expenseId: string) =>
+          supabase
+            .from('expenses')
+            .insert({
+              id: createUUID(),
+              expense_id: expenseId,
+              date: e.date,
+              category: e.category,
+              description: e.description,
+              amount: e.amount,
+              payment_method: e.payment_method,
+              recurring: e.recurring,
+              frequency: e.frequency,
+              next_payment: e.next_payment,
+              last_paid: e.last_paid,
+              vendor: e.vendor,
+              notes: e.notes,
+            })
+            .select()
+            .single()
 
-        const {
-          data,
-          error,
-        } = await supabase
-          .from('expenses')
-          .insert({
-            id: createUUID(),
-            expense_id:
-              expenseId,
-            date: e.date,
-            category:
-              e.category,
-            description:
-              e.description,
-            amount: e.amount,
-            payment_method:
-              e.payment_method,
-            recurring:
-              e.recurring,
-            frequency:
-              e.frequency,
-            next_payment:
-              e.next_payment,
-            last_paid:
-              e.last_paid,
-            vendor: e.vendor,
-            notes: e.notes,
-          })
-          .select()
-          .single()
+        let result = await insertExpense(
+          await nextSequentialId('expenses', 'expense_id', 'XP-EXP')
+        )
+
+        // Retry if another user/tab grabbed the same ID (unique violation)
+        for (
+          let attempt = 0;
+          attempt < 3 && result.error?.code === '23505';
+          attempt++
+        ) {
+          result = await insertExpense(
+            await nextSequentialId('expenses', 'expense_id', 'XP-EXP')
+          )
+        }
+
+        const { data, error } = result
 
         throwSupabaseError(
           error,
@@ -2960,10 +2981,7 @@ export function DataProvider({
           | 'created_at'
         >
       ) => {
-        const subscriptionId =
-          `XP-SUB-${pad(
-            subscriptions.length + 1
-          )}`
+        const subscriptionId = await nextSequentialId('subscriptions', 'subscription_id', 'XP-SUB')
 
         const {
           data,
@@ -3132,10 +3150,7 @@ export function DataProvider({
           'id' | 'employee_id' | 'created_at'
         >
       ) => {
-        const employeeId =
-          `XP-EMP-${pad(
-            employees.length + 1
-          )}`
+        const employeeId = await nextSequentialId('employees', 'employee_id', 'XP-EMP')
 
         const {
           data,
@@ -3356,9 +3371,7 @@ export function DataProvider({
             id: createUUID(),
             employee_id:
               s.employee_id,
-            month: /^\d{4}-\d{2}$/.test(s.month)
-  ? `${s.month}-01`
-  : s.month,
+            month: s.month,
             base_amount:
               s.base_amount,
             allowances:
@@ -3429,11 +3442,7 @@ export function DataProvider({
           .update({
             employee_id:
               s.employee_id,
-            month: s.month
-  ? /^\d{4}-\d{2}$/.test(s.month)
-    ? `${s.month}-01`
-    : s.month
-  : undefined,
+            month: s.month,
             base_amount:
               s.base_amount,
             allowances:
