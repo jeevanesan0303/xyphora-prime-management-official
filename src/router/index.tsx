@@ -35,6 +35,8 @@ import SubscriptionsPage from '../pages/subscriptions/SubscriptionsPage'
 import EmployeesPage from '../pages/employees/EmployeesPage'
 import EmployeeDetailPage from '../pages/employees/EmployeeDetailPage'
 
+import AttendancePage from '../pages/attendance/AttendancePage'
+
 import SalariesPage from '../pages/salaries/SalariesPage'
 
 import CalendarPage from '../pages/calendar/CalendarPage'
@@ -66,6 +68,7 @@ function AuthLoadingScreen() {
       aria-label="Checking authentication"
     >
       <div className="flex flex-col items-center gap-4">
+
         <div
           className="
             flex
@@ -98,6 +101,7 @@ function AuthLoadingScreen() {
         <p className="text-sm font-medium text-gray-500">
           Verifying your session...
         </p>
+
       </div>
     </div>
   )
@@ -106,22 +110,6 @@ function AuthLoadingScreen() {
 /* ============================================================
    PROTECTED ROUTE
 ============================================================ */
-
-/**
- * Protects private management pages.
- *
- * When AuthContext reports a valid session,
- * the requested page is displayed.
- *
- * When authentication expires:
- * - Private pages are no longer rendered.
- * - The user is redirected to /login.
- *
- * AuthContext is responsible for enforcing:
- * - 15-minute inactivity timeout
- * - 4-hour maximum session duration
- * - Session restoration and expiration checks
- */
 
 function ProtectedRoute({
   children,
@@ -155,16 +143,53 @@ function ProtectedRoute({
 }
 
 /* ============================================================
-   PUBLIC ROUTE
+   ADMIN ONLY ROUTE
 ============================================================ */
 
-/**
- * The login page should only be displayed
- * when the user is not authenticated.
- *
- * If the user already has a valid session,
- * redirect them to the dashboard.
- */
+function AdminOnlyRoute({
+  children,
+}: {
+  children: ReactNode
+}) {
+  const {
+    admin,
+    isAuthenticated,
+    isLoading,
+  } = useAuth()
+
+  const location = useLocation()
+
+  if (isLoading) {
+    return <AuthLoadingScreen />
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{
+          from: location,
+        }}
+      />
+    )
+  }
+
+  if (admin?.role !== 'admin') {
+    return (
+      <Navigate
+        to="/dashboard"
+        replace
+      />
+    )
+  }
+
+  return <>{children}</>
+}
+
+/* ============================================================
+   PUBLIC ROUTE
+============================================================ */
 
 function PublicRoute({
   children,
@@ -197,9 +222,8 @@ function PublicRoute({
 ============================================================ */
 
 export const router = createBrowserRouter([
-  /* ----------------------------------------------------------
-     PUBLIC ROUTES
-  ---------------------------------------------------------- */
+
+  /* PUBLIC ROUTES */
 
   {
     path: '/login',
@@ -210,9 +234,7 @@ export const router = createBrowserRouter([
     ),
   },
 
-  /* ----------------------------------------------------------
-     PROTECTED MANAGEMENT ROUTES
-  ---------------------------------------------------------- */
+  /* PROTECTED MANAGEMENT ROUTES */
 
   {
     path: '/',
@@ -223,7 +245,9 @@ export const router = createBrowserRouter([
     ),
 
     children: [
+
       /* Default */
+
       {
         index: true,
         element: (
@@ -235,12 +259,14 @@ export const router = createBrowserRouter([
       },
 
       /* Dashboard */
+
       {
         path: 'dashboard',
         element: <DashboardPage />,
       },
 
       /* Clients */
+
       {
         path: 'clients',
         element: <ClientsPage />,
@@ -255,6 +281,7 @@ export const router = createBrowserRouter([
       },
 
       /* Projects */
+
       {
         path: 'projects',
         element: <ProjectsPage />,
@@ -269,12 +296,14 @@ export const router = createBrowserRouter([
       },
 
       /* Services */
+
       {
         path: 'services',
         element: <ServicesPage />,
       },
 
       /* Invoices */
+
       {
         path: 'invoices',
         element: <InvoicesPage />,
@@ -289,30 +318,35 @@ export const router = createBrowserRouter([
       },
 
       /* Payments */
+
       {
         path: 'payments',
         element: <PaymentsPage />,
       },
 
       /* Income */
+
       {
         path: 'income',
         element: <IncomePage />,
       },
 
       /* Expenses */
+
       {
         path: 'expenses',
         element: <ExpensesPage />,
       },
 
       /* Subscriptions */
+
       {
         path: 'subscriptions',
         element: <SubscriptionsPage />,
       },
 
       /* Employees */
+
       {
         path: 'employees',
         element: <EmployeesPage />,
@@ -326,25 +360,40 @@ export const router = createBrowserRouter([
         element: <EmployeeDetailPage />,
       },
 
+      /* Attendance — Administrator Only */
+
+      {
+        path: 'attendance',
+        element: (
+          <AdminOnlyRoute>
+            <AttendancePage />
+          </AdminOnlyRoute>
+        ),
+      },
+
       /* Salaries */
+
       {
         path: 'salaries',
         element: <SalariesPage />,
       },
 
       /* Calendar */
+
       {
         path: 'calendar',
         element: <CalendarPage />,
       },
 
       /* Documents */
+
       {
         path: 'documents',
         element: <DocumentsPage />,
       },
 
       /* Reports */
+
       {
         path: 'reports',
         element: <ReportsPage />,
@@ -379,18 +428,21 @@ export const router = createBrowserRouter([
       },
 
       /* Activity */
+
       {
         path: 'activity',
         element: <ActivityPage />,
       },
 
       /* Profile */
+
       {
         path: 'profile',
         element: <ProfilePage />,
       },
 
       /* Settings */
+
       {
         path: 'settings',
         element: <SettingsPage />,
@@ -399,12 +451,11 @@ export const router = createBrowserRouter([
         path: 'settings/:tab',
         element: <SettingsPage />,
       },
+
     ],
   },
 
-  /* ----------------------------------------------------------
-     UNKNOWN ROUTES
-  ---------------------------------------------------------- */
+  /* UNKNOWN ROUTES */
 
   {
     path: '*',
